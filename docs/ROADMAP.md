@@ -4,7 +4,7 @@ One slice at a time, each played on the iPad before the next starts.
 
 | Slice | What she can do | Status |
 | --- | --- | --- |
-| 1 Squish | Poke, stretch, squish and pop four presets with synth sounds, offline | ready to build |
+| 1 Squish | Poke, stretch, squish and pop four presets with synth sounds, offline | done, pending iPad test |
 | 2 Sound and feel | Recorded squishes, clearer feel per type, `?tune=1` slider panel | next |
 | 3 Maker | Pick a base, a colour and add-ins, then play with it | later |
 | 4 Mixing | Drop two slimes together and swirl the colours into one | later |
@@ -23,3 +23,7 @@ One slice at a time, each played on the iPad before the next starts.
 - Save lives in `localStorage` under `squishlab.save`, versioned from v1.
 - Sounds are synthesised, self-recorded or CC0. Original names, art and sounds only.
 - Working name: Squish Lab. Check it is free before any public launch.
+- Audio unlock is tried on pointerdown and again on pointerup, because Safari may only
+  allow sound when a finger lifts.
+- The service worker only ever deletes caches starting `squishlab-`, since other games
+  can share the same GitHub Pages site.
