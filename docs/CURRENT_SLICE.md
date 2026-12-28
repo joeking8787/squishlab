@@ -1,5 +1,5 @@
 # Current slice: 1 Squish
-Status: ready to build
+Status: built, waiting for the owner's iPad test
 
 ## Goal
 One glossy slime you can poke, stretch, squish and pop, with sounds made in
@@ -62,18 +62,19 @@ random slime, backup/export, sound files, haptics, settings screen,
 characters, menus beyond the picker, any network feature.
 
 ## Acceptance checks
-- [ ] `node tests/check.mjs` passes: slimes.json valid (every slime's type
+- [x] `node tests/check.mjs` passes: slimes.json valid (every slime's type
       exists, colours are hex, numbers in range); sim runs 600 steps of
       random pokes and drags with no NaN and settles near rest after 5 s
       idle; load() survives missing, broken and unknown-version saves;
       every file in the sw.js list exists.
-- [ ] Desktop browser at 1024x768 and 768x1024: the four presets look
+- [x] Desktop browser at 1024x768 and 768x1024: the four presets look
       clearly different (milky, clear with glitter, metallic, jiggly);
       dragging streaks color2.
 - [ ] Holds about 60 fps with ?debug=1 on a laptop.
-- [ ] Reload with the network off still works after first load.
-- [ ] No console errors; no network requests after load.
-- [ ] Whole app under 200 KB (excluding .git).
+      Not measured: the build machine had no graphics chip. JS takes 1-2 ms a frame.
+- [x] Reload with the network off still works after first load.
+- [x] No console errors; no network requests after load.
+- [x] Whole app under 200 KB (excluding .git).
 - [ ] Owner on iPad: Add to Home Screen; poke, drag, squish, pop; sound
       after first tap (check the mute switch); close and reopen keeps the
       slime and sound setting; works in airplane mode.
