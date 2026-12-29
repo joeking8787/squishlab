@@ -49,6 +49,7 @@ async function boot() {
       let speed = 0, steps = 0;
       for (; debt >= STEP; debt -= STEP, steps++) { speed = Math.max(speed, input.step()); sim.step(); }
       if (steps) audio.drag(speed);
+      audio.crunch(sim.takeCrunches());
       for (const p of sim.takePops()) { audio.pop(p); save.stats.pops++; store.touch(); }
       renderer.draw(sim, clock);
     },

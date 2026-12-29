@@ -28,6 +28,17 @@ const SOUND_KEYS = {
   poke: ['freq', 'sweep', 'q', 'decay', 'gain', 'thump', 'thumpGain'], drag: ['low', 'high', 'q', 'gain'],
   squish: ['freq', 'sweep', 'q', 'decay', 'gain', 'thump', 'thumpGain'], pop: ['freq', 'sweep', 'decay', 'gain'],
 };
+const BEAD_RANGES = { count: [1, 300], radius: [0.005, 0.05], stiffness: [0.05, 1] };
+const GRAIN_RANGES = { low: [1800, 5200], high: [1800, 5200], qLow: [5, 11], qHigh: [5, 11], decayLow: [0.01, 0.03], decayHigh: [0.01, 0.03], gain: [0, 4], voices: [1, 12] };
+function checkBeads(s) {
+  const b = s.beads;
+  assert(typeof b.enabled === 'boolean', `${s.id}: beads.enabled must be true or false`);
+  for (const k in BEAD_RANGES) inRange(b[k], BEAD_RANGES[k], `${s.id}.beads.${k}`);
+  assert(Number.isInteger(b.count), `${s.id}: beads.count must be whole`);
+  assert(HEX.test(b.color) && HEX.test(b.color2), `${s.id}: bead colours`);
+  const g = data.sounds[typeOf(s).sound].grain;
+  for (const k in GRAIN_RANGES) inRange(g?.[k], GRAIN_RANGES[k], `${s.id}: grain.${k}`);
+}
 const inRange = (v, [lo, hi], what) =>
   assert(Number.isFinite(v) && v >= lo && v <= hi, `${what} = ${v}, expected ${lo}..${hi}`);
 
@@ -49,8 +60,10 @@ await check('slimes.json: types, colours, sounds and ranges', () => {
     const full = typeOf(s);
     for (const k in TYPE_RANGES) inRange(full[k], TYPE_RANGES[k], `${s.id}.${k}`);
     if (s.glitter) { inRange(s.glitter.density, [0, 1], `${s.id}.glitter`); assert(HEX.test(s.glitter.color), `${s.id}: glitter colour`); }
+    if (s.beads) checkBeads(s);
   }
-  assert(data.slimes.length === 4, 'slice 1 has four presets');
+  assert(data.slimes.length === 5, 'expected five presets');
+  assert(data.slimes.filter((s) => s.beads?.enabled).length === 1, 'expected one crunchy preset');
 });
 
 const { Sim, N } = await import('../src/sim.js').catch(() => ({}));
@@ -121,12 +134,126 @@ await check('sim: a bubble rises, pops once and reports where', () => {
   assert(pops.length === 1 && Math.abs(pops[0].x - 0.4) < 0.1, `pops: ${JSON.stringify(pops)}`);
 });
 
+const crunchy = data.slimes.find((s) => s.beads);
+const newCrunchy = (seed = 1, beads = {}) => new Sim({ ...typeOf(crunchy), beads: { ...crunchy?.beads, ...beads } }, rng(seed));
+const near = (sim, x, y, reach) => { const d = sim.getBeads().data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.hypot(d[i] - x, d[i + 1] - y) < reach) n++; return n; };
+const rest = (sim, steps) => { for (let i = 0; i < steps; i++) sim.step(); sim.takeCrunches(); };
+
+await check('beads: 600 random steps, no NaN, every bead stays in the bowl', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const r = rng(seed * 77), sim = newCrunchy(seed), beads = sim.getBeads();
+    assert(beads.count === crunchy.beads.count && beads.data.length === beads.count * 4, 'wrong bead count');
+    for (let i = 0; i < 600; i++) {
+      if (i % 7 === 0) sim.poke(r(), r(), r());
+      if (i % 2 === 0) sim.drag(r(), r(), (r() - 0.5) * 0.5, (r() - 0.5) * 0.5);
+      if (i % 30 === 0) sim.squish([{ x: r(), y: r() }, { x: r(), y: r() }, { x: r(), y: r() }]);
+      sim.step();
+      for (let b = 0; b < beads.data.length; b += 4) {
+        const [x, y, rad] = beads.data.subarray(b, b + 3);
+        assert(Math.hypot(x - 0.5, y - 0.5) <= 0.46 - rad, `bead ${b / 4} escaped or is NaN at step ${i}: ${x}, ${y}`);
+      }
+      for (const c of sim.takeCrunches())
+        assert(c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1 && c.intensity > 0 && c.intensity <= 1, `bad crunch ${JSON.stringify(c)}`);
+    }
+  }
+});
+
+await check('beads: switching slimes clears and rebuilds them', () => {
+  const sim = newCrunchy();
+  sim.poke(0.5, 0.5); sim.step();
+  sim.setType(typeOf(data.slimes[0]));
+  assert(sim.getBeads() === null && sim.takeCrunches().length === 0, 'plain slime kept beads or crunches');
+  sim.poke(0.5, 0.5); sim.step();
+  assert(sim.takeCrunches().length === 0, 'plain slime crunched');
+  sim.setType(typeOf(crunchy));
+  assert(sim.getBeads().count === crunchy.beads.count, 'beads were not rebuilt');
+  sim.setType({ ...typeOf(crunchy), beads: { ...crunchy.beads, enabled: false } });
+  assert(sim.getBeads() === null, 'enabled: false still made beads');
+});
+
+await check('beads: a poke dents, recovers in 0.8 to 2 s and pulls beads in', () => {
+  const sim = newCrunchy(); let low = 0, lowAt = 0, back = 0;
+  sim.poke(0.5, 0.5, 1);
+  for (let i = 1; i < 300 && !back; i++) {
+    sim.step(); const v = sim.h[at(0.5, 0.5)];
+    if (v < low) { low = v; lowAt = i; } else if (v > low * 0.1) back = i;
+  }
+  assert(low < -0.2, `dent only ${low}`);
+  assert(back >= 48 && back <= 120, `recovered after ${(back / 60).toFixed(2)} s (deepest at ${lowAt})`);
+  let before = 0, after = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const q = newCrunchy(seed); rest(q, 60);
+    before += near(q, 0.5, 0.5, 0.075); q.squish([{ x: 0.45, y: 0.5 }, { x: 0.55, y: 0.5 }]); rest(q, 30); after += near(q, 0.5, 0.5, 0.075);
+  }
+  assert(after > before * 1.15, `beads near a squish: ${before} before, ${after} after`);
+});
+
+await check('beads: a drag bunches beads up ahead of the finger', () => {
+  let ahead = 0, aheadWas = 0, behind = 0, behindWas = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const sim = newCrunchy(seed); rest(sim, 60);
+    aheadWas += near(sim, 0.67, 0.5, 0.07); behindWas += near(sim, 0.5, 0.5, 0.05);
+    for (let i = 0; i < 30; i++) { sim.drag(0.3 + i * 0.01, 0.5, 0.01, 0); sim.step(); }
+    ahead += near(sim, 0.67, 0.5, 0.07); behind += near(sim, 0.5, 0.5, 0.05);
+  }
+  assert(ahead > aheadWas * 1.2, `ahead ${aheadWas} -> ${ahead}`);
+  assert(behind < behindWas * 0.6, `behind ${behindWas} -> ${behind}`);
+});
+
+await check('beads: pokes, drags and squishes crunch; idle and holding still are quiet', () => {
+  const sim = newCrunchy(); rest(sim, 120);
+  const crunches = (steps, act) => { let n = 0; for (let i = 0; i < steps; i++) { act(i); sim.step(); n += sim.takeCrunches().length; } return n; };
+  assert(crunches(300, () => {}) === 0, 'crunches while idle');
+  const poke = crunches(20, (i) => i || sim.poke(0.5, 0.5, 1));
+  const squish = crunches(20, (i) => i || sim.squish([{ x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }]));
+  const drag = crunches(30, (i) => sim.drag(0.3 + i * 0.012, 0.4, 0.012, 0));
+  assert(poke >= 2 && drag >= 10 && squish > poke * 2, `poke ${poke}, drag ${drag}, squish ${squish}`);
+  sim.poke(0.5, 0.5, 1); crunches(60, () => sim.poke(0.5, 0.5, 0.07));
+  const held = crunches(120, () => sim.poke(0.5, 0.5, 0.07));
+  assert(held <= 2, `${held} crunches while holding still`);
+});
+
+await check('beads: one bead crunches at most once per 18 ms', () => {
+  const sim = newCrunchy(1, { count: 1 }); let last = -9, n = 0;
+  for (let i = 0; i < 100; i++) {
+    const [x, y] = sim.getBeads().data; sim.poke(x, y, 1); sim.step();
+    const got = sim.takeCrunches().length; assert(got <= 1, 'two at once');
+    if (got) { assert((i - last) * 1000 / 60 >= 18, `only ${i - last} step apart`); last = i; n++; }
+  }
+  assert(n > 20, `only ${n} crunches`);
+});
+
+await check('audio: crunch grains stay in range, cap at 12 voices, stop when muted', async () => {
+  const { Audio } = await import('../src/audio.js');
+  const param = () => ({ value: 0, setValueAtTime(v) { this.value ||= v; }, exponentialRampToValueAtTime(v) { this.top = Math.max(this.top || 0, v); }, setTargetAtTime() {} });
+  const made = [];
+  const node = (extra) => ({ connect: (n) => n, ...extra });
+  const ctx = {
+    currentTime: 1, createGain: () => node({ gain: param() }), createStereoPanner: () => node({ pan: param() }),
+    createBiquadFilter: () => { const f = node({ frequency: param(), Q: param() }); made.push(f); return f; },
+    createBufferSource: () => node({ start(t, offset, length) { made.at(-1).length = length; } }),
+  };
+  const audio = new Audio(data.sounds, true), full = typeOf(crunchy), g = data.sounds[full.sound].grain;
+  const many = Array.from({ length: 40 }, (_, i) => ({ x: i / 40, y: 0.5, intensity: (i + 1) / 40 }));
+  audio.slime = full; audio.preset = data.sounds[full.sound];
+  audio.crunch(many); assert(made.length === 0, 'played before unlock');
+  audio.ctx = ctx; audio.out = node();
+  audio.crunch(many); assert(made.length === g.voices, `${made.length} voices at once`);
+  audio.crunch(many); assert(made.length === g.voices, 'cap ignored on the next frame');
+  for (const f of made) { inRange(f.frequency.value, [1800, 5200], 'grain pitch'); inRange(f.Q.value, [5, 11], 'grain q'); }
+  ctx.currentTime = 1.2; made.length = 0;
+  audio.crunch([many[0]]); ctx.currentTime = 1.4; audio.crunch([many[39]]);
+  assert(made.length === 2 && made[1].frequency.value > made[0].frequency.value, 'harder crunches should sound brighter');
+  ctx.currentTime = 1.6; made.length = 0; audio.on = false; audio.crunch(many); assert(made.length === 0, 'grains while muted');
+  audio.on = true; audio.preset = data.sounds.squelch; audio.crunch(many); assert(made.length === 0, 'grains without a recipe');
+});
+
 const saveMod = await import('../src/save.js').catch(() => ({}));
 const fake = (text) => ({ getItem: () => text, setItem(k, v) { this.last = [k, v]; } });
 const ids = data.slimes.map((s) => s.id);
 await check('save: missing, broken, unknown-version and odd saves all load', () => {
   const { load } = saveMod;
-  const isDefault = (s) => s.v === 1 && s.lastSlime === ids[0] && s.sound === true && s.unlocked.length === 4 && s.stats.pokes === 0;
+  const isDefault = (s) => s.v === 1 && s.lastSlime === ids[0] && s.sound === true && s.unlocked.length === ids.length && s.stats.pokes === 0;
   for (const t of [null, '', '{oops', 'null', '7', '[]', '{"v":99,"sound":false}', '{"v":"x"}', '{}'])
     assert(isDefault(load(fake(t), ids)), `not the default save for ${t}`);
   assert(isDefault(load({ getItem() { throw new Error('blocked'); } }, ids)), 'blocked storage');

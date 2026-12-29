@@ -1,84 +1,100 @@
-# Current slice: 1 Squish
+# Current slice: 2 Crunchy Mode (Floam & Foam Beads)
 Status: built, waiting for the owner's iPad test
 
 ## Goal
-One glossy slime you can poke, stretch, squish and pop, with sounds made in
-code and four colourful presets. Installable and fully offline.
+Add a **Crunchy** slime type that feels and sounds like rigid foam beads packed inside a thick, slow-rebounding base—using the existing `96×96` WebGL2 heightfield plus a lightweight particle layer for beads and crackle events. Still installable, fully offline, zero external files, and under 200 KB.
 
 ## Player stories
-- She taps the slime: it dents, wobbles back and squishes.
-- She drags a finger: the surface stretches and streaks its second colour,
-  then slowly settles.
-- She presses with two or more fingers: a big squash and a louder squelch.
-- She taps fast: small bubbles rise and pop with a click.
-- She taps one of four round buttons to switch slime. Her pick and the sound
-  on/off setting are remembered.
+- She taps a crunchy slime: the surface leaves a slow-rebounding dent while nearby beads pack together with a crisp, dry crackle.
+- She drags a finger across it: beads roll and bunch up ahead of her finger, making a rapid, textured popping sound instead of a smooth liquid squelch.
+- She squishes with two or more fingers: beads compress tightly into a dense cluster with a dense burst of crunch grains.
+- She taps fast: trapped air pockets pop cleanly with a crisp click.
+
+## Locked-architecture fit
+- **No dependencies, no build step, relative paths only** (GitHub Pages sub-folder).
+- **Keeps the 96×96 damped spring grid** in `sim.js` for the base slime deformation and `colour-mix` advection.
+- **No new network fetches or audio files**—all crunch grains are synthesized in `audio.js`.
+- **Single-pass WebGL2 rendering** continues to draw the slime base; beads are rendered as an instanced/point-sprite pass or directly inside the fragment shader.
 
 ## Build notes
-- sim.js: 96x96 grid of Float32Arrays: height, offset x/y, colour-mix.
-  Damped springs to rest and to neighbours. Fixed 60 Hz step.
-  API: step(), poke(x, y, strength), drag(x, y, dx, dy), squish(points),
-  bubble(x, y). Coordinates 0..1. Physics numbers come from the slime's type.
-- Colour-mix channel is carried along by drag offsets (advection), so
-  stretching streaks color2 into color. Mixing and painting reuse it later.
-- render.js + shader.js: WebGL2, one full-screen quad. Grid uploaded each
-  frame as a texture (half-float if available, else pack into RGBA8).
-  Fragment shader: normals from height; colour = mix(color, color2, mix);
-  gloss highlight from a fixed light; clarity lets the bowl/background show
-  through with a tint; metal = bright gradient reflection along the normal;
-  glitter = hashed sparkle points that twinkle as the surface moves.
-  Round bowl mask with a soft rim. Background a soft pastel gradient.
-- input.js: Pointer Events for all fingers. Short tap = poke; move = drag;
-  2+ fingers down = squish; 3+ taps within 0.5 s = bubbles.
-- audio.js: AudioContext made and resumed on first pointerdown. Synth recipes:
-  poke = short filtered noise + low thump; drag = looping band-pass noise,
-  finger speed sets pitch and volume; squish = wider, lower noise burst;
-  pop = falling sine blip with a small random pitch. Presets by type
-  ("squelch", "glassy", "crunch", "wobble"). Set navigator.audioSession.type
-  = "playback" where it exists. Leave a sample-slot hook (play a file if the
-  slime names one) but ship no files.
-- save.js: key "squishlab.save", v1 = { v, lastSlime, sound, stats:{pokes,
-  pops, playSeconds}, custom:[], unlocked:[] }. load() never throws.
-  migrate() chain. Save at most every 5 s and on visibilitychange.
-  Call navigator.storage.persist() once.
-- ui.js: four round buttons along the bottom, coloured from each slime's
-  colours; a speaker toggle top-right. Tap targets at least 64 px.
-- PWA: manifest (display standalone, start_url and scope "./"), sw.js
-  pre-cache list + VERSION, cache-first, old caches deleted on activate,
-  new version applies on next launch. tools/make-icons.mjs writes
-  icons/icon-192.png and icon-512.png using only Node's built-in zlib
-  (a pastel gradient blob). apple-touch-icon link in index.html.
-- ?debug=1 shows frame time in a corner. Nothing else is a debug feature.
 
-## Touches (empty repo: all new)
-index.html, manifest.webmanifest, sw.js, icons/, data/slimes.json,
-src/main.js, src/sim.js, src/render.js, src/shader.js, src/input.js,
-src/audio.js, src/save.js, src/ui.js, tests/check.mjs,
-tools/make-icons.mjs, docs/ROADMAP.md (mark slice 1 done)
+### 1. `data/slimes.json`
+Add a crunchy preset (or extend the existing `"crunch"` preset type) with:
+- Higher damping & lower stiffness than liquid presets so pokes dent and recover slowly (`0.8–2.0 s`).
+- New optional `beads` config block:
+  ```json
+  "beads": {
+    "enabled": true,
+    "count": 140,
+    "radius": 0.022,
+    "color": "#FFFFFF",
+    "color2": "#FFE0F0",
+    "stiffness": 0.85
+  }
+  ```
+- Existing presets without `beads` keep behaving identically.
+
+### 2. `src/sim.js` (Bead inclusion layer)
+- Add a fixed-capacity bead array (`Float32Array` for `x, y, vx, vy, r`) initialized inside the circular bowl mask (`radius <= 0.44` from center `0.5, 0.5`).
+- On each 60 Hz `step()`:
+  - Advect beads gently with the local grid `offset x/y` and height gradient (so they roll into dents and get pushed by drags).
+  - Run a lightweight single-pass spatial hash or neighbor check for bead-to-bead push-apart and pointer push-apart.
+  - Clamp every bead strictly inside the bowl mask (`distFromCenter <= 0.46 - r`) so zero beads ever escape.
+  - Track per-bead **compression impulse** (`impulse > threshold`) and emit a compact list of crunch events (`{ x, y, intensity }`) for `audio.js`, gated by a per-bead cooldown (`>= 18 ms`).
+- Expose `getBeads()` / typed arrays for the renderer; reset cleanly when switching slimes.
+
+### 3. `src/render.js` + `src/shader.js`
+- Keep the existing full-screen quad WebGL2 pass for the slime base.
+- Add a second lightweight WebGL2 pass using **`gl.POINTS`** (or instanced quads) drawing the bead positions directly from the `Float32Array` buffer:
+  - Fragment shader draws each bead as a lit sphere (soft Lambert shading + tiny specular highlight matching the slime's fixed light + subtle ambient occlusion where it sinks into the slime height).
+  - When a bead is deep in a dent, slightly tint/sink it beneath the slime's glossy surface so it looks *embedded* rather than floating on top.
+- Fall back gracefully (draw 0 beads) when a preset has `beads.enabled === false`.
+
+### 4. `src/audio.js` (Procedural Crunch Engine)
+- Upgrade the `"crunch"` preset recipe with a **grain burst generator**:
+  - Each crunch event fires a `10–30 ms` burst of pre-generated white/pink noise buffer through a `BiquadFilterNode` (`bandpass`, `Q: 5–11`, `freq: 1800–5200 Hz`) with exponential gain decay.
+  - Higher collision `intensity` = higher cutoff frequency and louder grain; add slight stereo pan (`StereoPannerNode` if available) from bead `x` (`-1..1`).
+- Add a **master `DynamicsCompressorNode`** on the output bus and cap simultaneous crunch grains at **12 active voices** so rapid dragging sounds crispy and dry instead of clipping into static.
+- Keep the existing `poke`, `drag`, `squish`, and `pop` hooks and `navigator.audioSession.type = "playback"`.
+
+### 5. `src/ui.js` & `src/save.js`
+- No new menus or settings screens. Reuse the existing bottom round preset buttons (give the crunchy preset a subtle speckled/dotted ring indicator so it's recognizable at a glance).
+- Keep `squishlab.save` v1 unchanged—`lastSlime` already remembers the chosen preset.
+
+## Touches
+- `data/slimes.json` (add crunchy `beads` fields)
+- `src/sim.js` (bead physics + crunch event emission)
+- `src/render.js` + `src/shader.js` (bead `gl.POINTS` pass)
+- `src/audio.js` (compressor + polyphony cap + crunch grain synth)
+- `src/ui.js` (subtle speckled styling for bead presets)
+- `tests/check.mjs` (extend validation & simulation checks for beads)
+- `sw.js` (bump `VERSION` so offline cache updates on next launch)
 
 ## Out of scope
-Maker, add-ins, mixing, painting, missions, rewards, album, snapshots,
-random slime, backup/export, sound files, haptics, settings screen,
-characters, menus beyond the picker, any network feature.
+- Toy mode / Stress ball / Pop-it grid (save for a later slice)
+- Maker / add-in picker / custom bead colors
+- Recorded `.mp3`/`.wav` sound files
+- Haptics, snapshots, or mixing
+
+## Built differently from the notes above
+- New files `src/beads.js`, `src/beadpass.js` and `src/gl.js` keep every file under 200 lines.
+  `src/main.js` (passes crunches to audio) and `index.html` (button styling) also changed.
+- The crunchy slime has its own `crackle` sound. `crunch` belongs to Mermaid Chrome, which must not change.
+- The output compressor already existed from slice 1. Bead contact uses a plain pair check, not a spatial hash.
 
 ## Acceptance checks
-- [x] `node tests/check.mjs` passes: slimes.json valid (every slime's type
-      exists, colours are hex, numbers in range); sim runs 600 steps of
-      random pokes and drags with no NaN and settles near rest after 5 s
-      idle; load() survives missing, broken and unknown-version saves;
-      every file in the sw.js list exists.
-- [x] Desktop browser at 1024x768 and 768x1024: the four presets look
-      clearly different (milky, clear with glitter, metallic, jiggly);
-      dragging streaks color2.
-- [ ] Holds about 60 fps with ?debug=1 on a laptop.
-      Not measured: the build machine had no graphics chip. JS takes 1-2 ms a frame.
-- [x] Reload with the network off still works after first load.
-- [x] No console errors; no network requests after load.
-- [x] Whole app under 200 KB (excluding .git).
-- [ ] Owner on iPad: Add to Home Screen; poke, drag, squish, pop; sound
-      after first tap (check the mute switch); close and reopen keeps the
-      slime and sound setting; works in airplane mode.
-
-## Open questions
-None for the build. Physics and sound numbers are starting guesses: tune by
-feel and note the final values in the PR.
+- [x] `node tests/check.mjs` passes:
+  - `slimes.json` validates optional `beads` block (types, hex colors, positive radius/count).
+  - Running `sim.step()` for 600 frames with random pokes, drags, and multi-touch squishes produces zero `NaN` values and leaves **100% of beads strictly inside the bowl mask**.
+  - Switching between a crunchy preset and a non-crunchy preset clears/rebuilds bead state cleanly.
+- [x] Desktop browser at `1024x768` and `768x1024`:
+  - Beads visibly roll, bunch up on drag, and sink slightly inside pokes with matching lighting.
+  - Non-crunchy presets look and behave identically to Slice 1.
+- [x] Audio verification:
+  - Zero network requests for audio files (pure Web Audio synthesis).
+  - Rapid dragging across 140 beads produces crisp, unclipped crunch bursts with zero console errors.
+  - Mute toggle silences all crunch grains immediately.
+- [ ] Holds ~60 fps with `?debug=1` on desktop and mobile/iPad with 140 beads active.
+  Not measured: the build machine has no graphics chip. Beads add about 0.04 ms of JS per step.
+- [x] Whole app remains under 200 KB (excluding `.git`) and works offline after reload.
+- [ ] Owner on iPad: switch to crunchy preset, poke/drag/squish; crunch sound plays after first tap, feels noticeably firmer and grainier than the liquid presets.

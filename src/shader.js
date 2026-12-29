@@ -1,6 +1,14 @@
 // GLSL source strings. Colours and looks arrive as uniforms from slimes.json.
 export const MAX_BUBBLES = 12;
 
+// Shared with the bead pass, so both agree on the light and its reflection.
+export const LIGHT_DIR = 'vec3(-0.5, -0.65, 0.8)';
+export const SOFT_BOX = `float softBox(vec2 p, vec2 size, float corner, float blur) {
+  vec2 d = abs(p) - size + corner;
+  float s = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - corner;
+  return 1.0 - smoothstep(-blur, blur, s);
+}`;
+
 export const VERT = `#version 300 es
 void main() {
   vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
@@ -40,11 +48,7 @@ vec4 grid(vec2 uv) {
   return (texture(uGrid, p0) * a.x + texture(uGrid, vec2(p1.x, p0.y)) * b.x) * a.y
        + (texture(uGrid, vec2(p0.x, p1.y)) * a.x + texture(uGrid, p1) * b.x) * b.y;
 }
-float softBox(vec2 p, vec2 size, float corner, float blur) {
-  vec2 d = abs(p) - size + corner;
-  float s = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - corner;
-  return 1.0 - smoothstep(-blur, blur, s);
-}
+${SOFT_BOX}
 vec3 background(vec2 px) {
   vec2 s = px / uRes;
   vec3 c = mix(uBgTop, uBgBottom, smoothstep(0.0, 1.0, s.y + 0.15 * sin(s.x * 3.0)));
@@ -82,7 +86,7 @@ vec3 slime(vec2 q, float r, float px) {
   float edge = smoothstep(0.80, 1.0, r);
   vec3 n = normalize(vec3(-slope + q * 0.42 + q / max(r, 0.01) * edge * edge * 1.5, 1.0));
 
-  vec3 light = normalize(vec3(-0.5, -0.65, 0.8));
+  vec3 light = normalize(${LIGHT_DIR});
   float lit = dot(n, light);
   float streak = smoothstep(0.12, 0.88, g.a);
   vec3 base = mix(uColor, uColor2, streak);
@@ -145,7 +149,7 @@ void main() {
   if (r < 1.0 + rimW + aa) {
     float t = clamp((r - 1.0) / rimW, 0.0, 1.0) * 2.0 - 1.0;  // -1 inner lip, 1 outer lip
     vec3 n = vec3(q / max(r, 0.01) * t, sqrt(max(1.0 - t * t, 0.02)));
-    float lit = dot(normalize(n), normalize(vec3(-0.5, -0.65, 0.8)));
+    float lit = dot(normalize(n), normalize(${LIGHT_DIR}));
     vec3 rim = mix(uBowlColor * uRimShade, uBowlColor, smoothstep(-0.5, 0.75, lit));
     rim = mix(rim, uLight, 0.9 * smoothstep(0.93, 0.99, lit));
     col = mix(col, rim, 1.0 - smoothstep(1.0 + rimW - aa, 1.0 + rimW + aa, r));

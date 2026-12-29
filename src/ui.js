@@ -5,6 +5,10 @@ export function buildUI({ picker, sound, slimes, current, soundOn, onPick, onSou
     b.type = 'button';
     b.className = 'pick';
     b.dataset.look = slime.metal > 0.5 ? 'metal' : slime.clarity > 0.5 ? 'clear' : 'plain';
+    if (slime.beads?.enabled) {
+      b.dataset.beads = '';
+      b.style.setProperty('--bead', slime.beads.color);
+    }
     b.setAttribute('aria-label', slime.name);
     b.style.setProperty('--a', slime.color);
     b.style.setProperty('--b', slime.color2);

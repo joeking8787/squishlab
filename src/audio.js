@@ -7,6 +7,7 @@ export class Audio {
     this.on = on;
     this.samples = new Map();
     this.speed = 0;
+    this.voices = []; // when each sounding crunch grain ends
   }
 
   // Call from every pointerdown and pointerup: iPad Safari may only allow sound on the lift.
@@ -108,6 +109,37 @@ export class Audio {
     this.tone(pitch, pitch * p.sweep, p.gain, p.decay, this.ctx.currentTime);
   }
 
+  // Beads crackling: one tiny dry noise burst per crunch, hardest first, up to the voice cap.
+  crunch(events) {
+    const g = this.preset?.grain;
+    if (!events.length || !g || !this.ready()) return;
+    const c = this.ctx, now = c.currentTime;
+    this.voices = this.voices.filter((end) => end > now);
+    const hardest = [...events].sort((a, b) => b.intensity - a.intensity);
+    for (const e of hardest.slice(0, g.voices - this.voices.length)) this.grain(g, e, now);
+  }
+
+  grain(g, { x, intensity }, now) {
+    const c = this.ctx, mix = (lo, hi, k) => lo + (hi - lo) * k;
+    const t = now + Math.random() / 60; // spread over the frame, so grains never land as one click
+    const decay = mix(g.decayLow, g.decayHigh, Math.random());
+    const src = c.createBufferSource(), band = c.createBiquadFilter(), gain = c.createGain();
+    src.buffer = this.noise;
+    band.type = 'bandpass';
+    band.Q.value = mix(g.qLow, g.qHigh, Math.random());
+    band.frequency.value = mix(g.low, g.high, intensity * 0.75 + Math.random() * 0.25);
+    this.fade(gain.gain, g.gain * (0.25 + 0.75 * intensity), decay, t, 0.001);
+    let end = src.connect(band).connect(gain);
+    if (c.createStereoPanner) {
+      const pan = c.createStereoPanner();
+      pan.pan.value = Math.max(-1, Math.min(1, x * 2 - 1));
+      end = end.connect(pan);
+    }
+    end.connect(this.out);
+    src.start(t, Math.random() * 1.5, decay + 0.005);
+    this.voices.push(t + decay + 0.005);
+  }
+
   tone(from, to, level, decay, t) {
     const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
     osc.frequency.setValueAtTime(from, t);
@@ -118,10 +150,10 @@ export class Audio {
     osc.stop(t + decay + 0.05);
   }
 
-  fade(param, level, decay, t) {
+  fade(param, level, decay, t, attack = 0.004) {
     param.setValueAtTime(0.0001, t);
-    param.exponentialRampToValueAtTime(Math.max(level, 0.0002), t + 0.004);
-    param.exponentialRampToValueAtTime(0.0001, t + 0.004 + decay);
+    param.exponentialRampToValueAtTime(Math.max(level, 0.0002), t + attack);
+    param.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 
   // Every frame: finger speed (bowl widths a second) opens the wet, sticky hiss.
