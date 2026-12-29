@@ -35,8 +35,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Change this to '.' if your index.html is in the root folder
-          path: './public'
+          # index.html is in the root folder
+          path: '.'
 
       - name: Deploy to GitHub Pages
         id: deployment
