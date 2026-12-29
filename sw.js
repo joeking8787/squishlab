@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever any file below changes.
-const VERSION = '2';
+const VERSION = '3';
 const PREFIX = 'squishlab-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -20,11 +20,13 @@ const FILES = [
   './src/audio.js',
   './src/save.js',
   './src/ui.js',
+  './src/update.js',
 ];
 
-// No skipWaiting: a new version waits until the app is closed, so play is never interrupted.
+// A new version takes over as soon as it has downloaded; src/update.js then reloads the app.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 // Other games on the same site have their own caches: only ever delete ours.

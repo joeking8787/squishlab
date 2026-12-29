@@ -30,3 +30,5 @@ One slice at a time, each played on the iPad before the next starts.
   can share the same GitHub Pages site.
 - Beads are an optional `beads` block on a slime: physics in `src/beads.js`, drawn as
   point sprites in `src/beadpass.js`. Crunch sounds are grains, at most 12 at once.
+- Updates apply by themselves as soon as they download, even during play (owner's choice).
+  `sw.js` takes over at once and `src/update.js` reloads the app.
