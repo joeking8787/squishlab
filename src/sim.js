@@ -1,6 +1,8 @@
 // Spring-grid slime simulation. Pure: no DOM, WebGL or audio, runs under Node.
 // All coordinates are 0..1 across the bowl, x to the right and y down.
 // One step() is 1/60 s. Every feel number comes from the slime's type.
+import { Beads } from './beads.js';
+
 export const N = 96;
 const CELLS = N * N;
 const POKE_R = 0.075, DRAG_R = 0.085, SQUISH_R = 0.17;
@@ -37,7 +39,14 @@ export class Sim {
       const wave = 0.5 + 0.5 * Math.sin(py * 17 + bend * 1.6 + b);
       this.mix[y * N + x] = this.mixRest[y * N + x] = wave * wave * wave * 0.85;
     }
+    this.beads = type.beads?.enabled ? new Beads(type.beads, this.random) : null;
   }
+
+  // The live beads (count, data = x, y, radius, colour mix each), or null for a plain slime.
+  getBeads() { return this.beads; }
+
+  // Crunches since the last call: [{ x, y, intensity 0..1 }].
+  takeCrunches() { return this.beads ? this.beads.takeEvents() : []; }
 
   // Visit every cell within reach of (x, y); t is squared distance over radius squared.
   around(x, y, radius, fn) {
@@ -59,6 +68,7 @@ export class Sim {
       vx[i] += dx * w * power * 0.35;
       vy[i] += dy * w * power * 0.35;
     });
+    if (this.beads) this.beads.press(x, y, radius, power / this.type.dent);
   }
 
   poke(x, y, strength = 1) { this.press(x, y, POKE_R, strength * this.type.dent); }
@@ -95,6 +105,7 @@ export class Sim {
         // The fingertip draws up a thin ribbon of the second colour.
         mix[i] += (1 - mix[i]) * Math.exp(-t * 14) * wall[i] * STREAK_INK;
       });
+      if (this.beads) this.beads.push(x - dx * back, y - dy * back, mx / parts, my / parts);
     }
   }
 
@@ -129,6 +140,7 @@ export class Sim {
       oy[i] += vy[i];
     }
     this.carryColour();
+    if (this.beads) this.beads.step(N, h, vx, vy);
   }
 
   // Move the colour-mix channel along with the surface (semi-Lagrangian advection).

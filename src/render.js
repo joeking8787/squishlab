@@ -1,9 +1,10 @@
-// WebGL2 setup and draw: one full-screen triangle, the sim grid as a texture.
+// WebGL2 setup and draw: one full-screen triangle, the sim grid as a texture, then beads.
 import { VERT, FRAG, MAX_BUBBLES } from './shader.js';
 import { N } from './sim.js';
+import { link, rgb } from './gl.js';
+import { BeadPass } from './beadpass.js';
 
 const MAX_RATIO = 2;
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 // Where the bowl sits, in CSS pixels. Input uses it too, so touches always line up.
 export function layout(width, height, bottomSpace) {
@@ -28,28 +29,13 @@ export class Renderer {
 
   setup() {
     const gl = this.gl;
-    const program = gl.createProgram();
-    for (const [kind, source] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-      const shader = gl.createShader(kind);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost())
-        throw new Error('Shader: ' + gl.getShaderInfoLog(shader));
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      if (gl.isContextLost()) return;
-      throw new Error('Program: ' + gl.getProgramInfoLog(program));
-    }
-    gl.useProgram(program);
-    gl.bindVertexArray(gl.createVertexArray());
-    this.at = {};
-    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < count; i++) {
-      const name = gl.getActiveUniform(program, i).name.replace('[0]', '');
-      this.at[name] = gl.getUniformLocation(program, name);
-    }
+    const linked = link(gl, VERT, FRAG);
+    if (!linked) return;
+    Object.assign(this, linked);
+    this.beadPass = new BeadPass(gl, N, this.scene);
+    gl.useProgram(this.program);
+    this.array = gl.createVertexArray();
+    gl.bindVertexArray(this.array);
     // Half-float textures are always filterable in WebGL2, so no RGBA8 packing is needed.
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, N, N);
@@ -71,6 +57,8 @@ export class Renderer {
     this.slime = slime;
     if (!this.ready) return;
     const { gl, at } = this;
+    this.beadPass.setSlime(slime);
+    gl.useProgram(this.program);
     gl.uniform1f(at.uGloss, slime.gloss);
     gl.uniform1f(at.uClarity, slime.clarity);
     gl.uniform1f(at.uMetal, slime.metal);
@@ -94,6 +82,8 @@ export class Renderer {
     for (let i = 0, j = 0; i < h.length; i++) {
       pixels[j++] = h[i]; pixels[j++] = ox[i]; pixels[j++] = oy[i]; pixels[j++] = mix[i];
     }
+    gl.useProgram(this.program);
+    gl.bindVertexArray(this.array);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.FLOAT, pixels);
     bubbles.fill(0);
     sim.bubbles.slice(0, MAX_BUBBLES).forEach((b, i) =>
@@ -101,8 +91,10 @@ export class Renderer {
     gl.uniform4fv(at.uBubbles, bubbles);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(at.uRes, canvas.width, canvas.height);
-    gl.uniform3f(at.uBowl, box.x * ratio, box.y * ratio, box.radius * ratio);
+    const bowl = [box.x * ratio, box.y * ratio, box.radius * ratio];
+    gl.uniform3fv(at.uBowl, bowl);
     gl.uniform1f(at.uTime, time % 3600);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.beadPass.draw(sim.getBeads(), canvas.width, canvas.height, bowl);
   }
 }

@@ -29,6 +29,11 @@
     radial-gradient(circle at 60% 78%, #ffffffb0, transparent 55%), linear-gradient(150deg, var(--a), var(--b)); }
   .pick::after { content: ""; position: absolute; left: 17%; top: 13%; width: 36%; height: 23%;
     border-radius: 50%; background: #ffffffd9; transform: rotate(-28deg); }
+  /* A speckled ring marks slimes with beads in them. */
+  .pick[data-beads]::before { content: ""; position: absolute; inset: 3px; border-radius: 50%;
+    background: radial-gradient(circle, var(--bead) 0 34%, transparent 42%) 0 0 / 11px 11px;
+    -webkit-mask: radial-gradient(closest-side, transparent 58%, #000 62%); mask: radial-gradient(closest-side, transparent 58%, #000 62%); }
+  @media (max-width: 520px) { #picker { gap: 8px; } .pick { width: 64px; height: 64px; } }
   .pick:active { transform: scale(.9); }
   .pick[aria-pressed=true] { transform: scale(1.12);
     box-shadow: 0 0 0 5px #fff, 0 0 0 10px var(--a), 0 10px 20px #8a6bb880, inset 0 -8px 14px #0000001f; }

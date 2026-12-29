@@ -24,6 +24,11 @@
       "gloss": 0.80, "clarity": 0.30, "metal": 0.0,
       "stiffness": 0.080, "damping": 0.955, "spread": 0.16, "recover": 0.0350,
       "dent": 0.17, "grip": 0.70, "maxStretch": 0.14, "bulge": 0.060, "streak": 0.45, "sound": "wobble"
+    },
+    "crunchy": {
+      "gloss": 0.35, "clarity": 0.0, "metal": 0.0,
+      "stiffness": 0.038, "damping": 0.60, "spread": 0.05, "recover": 0.0070,
+      "dent": 0.45, "grip": 0.60, "maxStretch": 0.12, "bulge": 0.020, "streak": 0.35, "sound": "crackle"
     }
   },
   "sounds": {
@@ -50,6 +55,13 @@
       "drag": { "low": 340, "high": 1900, "q": 8.0, "gain": 0.99 },
       "squish": { "freq": 330, "sweep": 2.2, "q": 4.0, "decay": 0.40, "gain": 1.2, "thump": 105, "thumpGain": 0.7 },
       "pop": { "freq": 880, "sweep": 0.5, "decay": 0.07, "gain": 0.4 }
+    },
+    "crackle": {
+      "poke": { "freq": 2600, "sweep": 0.6, "q": 1.4, "decay": 0.05, "gain": 0.30, "thump": 130, "thumpGain": 0.35 },
+      "drag": { "low": 1400, "high": 3600, "q": 1.2, "gain": 0.10 },
+      "squish": { "freq": 1900, "sweep": 0.45, "q": 1.2, "decay": 0.16, "gain": 0.40, "thump": 85, "thumpGain": 0.50 },
+      "pop": { "freq": 1700, "sweep": 0.35, "decay": 0.022, "gain": 0.45 },
+      "grain": { "low": 1800, "high": 5200, "qLow": 5, "qHigh": 11, "decayLow": 0.010, "decayHigh": 0.030, "gain": 1.6, "voices": 12 }
     }
   },
   "slimes": [
@@ -57,6 +69,8 @@
     { "id": "galaxy", "name": "Galaxy Gloss", "type": "clear", "color": "#4fa8ff", "color2": "#b78cff",
       "glitter": { "density": 0.35, "color": "#ffffff" } },
     { "id": "mermaid", "name": "Mermaid Chrome", "type": "metallic", "color": "#2fd6c4", "color2": "#a55cff" },
-    { "id": "lemon", "name": "Lemon Jelly", "type": "jiggly", "color": "#ffe03d", "color2": "#ff9f1c" }
+    { "id": "lemon", "name": "Lemon Jelly", "type": "jiggly", "color": "#ffe03d", "color2": "#ff9f1c" },
+    { "id": "crackle", "name": "Crackle Berry", "type": "crunchy", "color": "#a673f0", "color2": "#ff8fcf",
+      "beads": { "enabled": true, "count": 140, "radius": 0.022, "color": "#ffffff", "color2": "#ffe0f0", "stiffness": 0.85 } }
   ]
 }
