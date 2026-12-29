@@ -5,6 +5,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { createStore } from './save.js';
 import { buildUI } from './ui.js';
+import { autoUpdate } from './update.js';
 
 const STEP = 1 / 60;
 const el = (id) => document.getElementById(id);
@@ -101,4 +102,4 @@ async function boot() {
 }
 
 boot().catch((e) => { console.error(e); el('oops').hidden = false; });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+autoUpdate();

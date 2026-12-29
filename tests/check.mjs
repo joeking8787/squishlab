@@ -273,6 +273,33 @@ await check('save: round trip, throttled to one write per 5 s, flush writes now'
   st.setItem = () => { throw new Error('full'); }; store.touch(); store.flush();
 });
 
+// A stand-in browser: just enough events to follow a new service worker taking over.
+async function updateWorld(controller) {
+  const { autoUpdate } = await import('../src/update.js');
+  const w = { reloads: 0, checks: 0, doc: Object.assign(new EventTarget(), { hidden: false }) };
+  w.sw = Object.assign(new EventTarget(), { controller });
+  w.sw.register = async () => ({ update: async () => { w.checks++; throw new Error('offline'); } });
+  w.takeOver = () => w.sw.dispatchEvent(new Event('controllerchange'));
+  w.hide = (hidden) => { w.doc.hidden = hidden; w.doc.dispatchEvent(new Event('visibilitychange')); };
+  await autoUpdate({ sw: w.sw, doc: w.doc, reload: () => w.reloads++ });
+  return w;
+}
+await check('update: a new version reloads the app exactly once', async () => {
+  const w = await updateWorld({});
+  assert(w.reloads === 0, 'reloaded with nothing new');
+  w.takeOver(); w.takeOver();
+  assert(w.reloads === 1, `${w.reloads} reloads`);
+});
+await check('update: the first install never reloads', async () => {
+  const w = await updateWorld(null); w.takeOver();
+  assert(w.reloads === 0, 'first install reloaded');
+});
+await check('update: looks for a new version at launch and on coming back, even offline', async () => {
+  const w = await updateWorld({}); assert(w.checks === 1, `${w.checks} checks at launch`);
+  w.hide(true); assert(w.checks === 1, 'checked while hidden');
+  w.hide(false); await 0; assert(w.checks === 2, `${w.checks} checks after coming back`);
+});
+
 const walk = (d) => readdirSync(root + d).flatMap((f) => statSync(root + d + f).isDirectory() ? walk(d + f + '/') : [d + f]);
 await check('sw.js: every listed file exists, every app file is listed', () => {
   const sw = read('sw.js');
