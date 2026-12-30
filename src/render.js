@@ -66,6 +66,12 @@ export class Renderer {
     gl.uniform3fv(at.uColor2, rgb(slime.color2));
     gl.uniform1f(at.uGlitter, slime.glitter ? slime.glitter.density : 0);
     gl.uniform3fv(at.uGlitterColor, rgb(slime.glitter ? slime.glitter.color : slime.color));
+    gl.uniform1f(at.uFoam, slime.foam || 0);
+    const hasRainbow = Array.isArray(slime.rainbow) && slime.rainbow.length === 6;
+    gl.uniform1f(at.uRainbowOn, hasRainbow ? 1 : 0);
+    const stops = new Float32Array(18);
+    if (hasRainbow) slime.rainbow.forEach((c, i) => stops.set(rgb(c), i * 3));
+    gl.uniform3fv(at.uRainbow, stops);
   }
 
   resize(width, height, bottomSpace) {

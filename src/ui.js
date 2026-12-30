@@ -4,7 +4,14 @@ export function buildUI({ picker, sound, slimes, current, soundOn, onPick, onSou
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'pick';
-    b.dataset.look = slime.metal > 0.5 ? 'metal' : slime.clarity > 0.5 ? 'clear' : 'plain';
+    b.dataset.look = slime.dough ? 'dough' : slime.cake ? 'cake' : slime.rainbow?.length === 6 ? 'rainbow' : slime.metal > 0.5 ? 'metal' : slime.clarity > 0.5 ? 'clear' : 'plain';
+    if (slime.rainbow?.length === 6) {
+      slime.rainbow.forEach((c, i) => b.style.setProperty(`--r${i}`, c));
+    }
+    if (slime.cake) {
+      b.style.setProperty('--f0', slime.cake.frosting);
+      b.style.setProperty('--f1', slime.cake.jam);
+    }
     if (slime.beads?.enabled) {
       b.dataset.beads = '';
       b.style.setProperty('--bead', slime.beads.color);

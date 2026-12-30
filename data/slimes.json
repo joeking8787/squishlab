@@ -29,6 +29,21 @@
       "gloss": 0.35, "clarity": 0.0, "metal": 0.0,
       "stiffness": 0.038, "damping": 0.60, "spread": 0.05, "recover": 0.0070,
       "dent": 0.45, "grip": 0.60, "maxStretch": 0.12, "bulge": 0.020, "streak": 0.35, "sound": "crackle"
+    },
+    "foam": {
+      "gloss": 0.16, "clarity": 0.0, "metal": 0.0, "foam": 0.92,
+      "stiffness": 0.032, "damping": 0.72, "spread": 0.06, "recover": 0.0060,
+      "dent": 0.36, "grip": 0.72, "maxStretch": 0.16, "bulge": 0.032, "streak": 0.55, "sound": "foam"
+    },
+    "cake": {
+      "gloss": 0.35, "clarity": 0.0, "metal": 0.0,
+      "stiffness": 0.055, "damping": 0.76, "spread": 0.05, "recover": 0.0120,
+      "dent": 0.25, "grip": 0.70, "maxStretch": 0.08, "bulge": 0.025, "streak": 0.25, "sound": "cake"
+    },
+    "dough": {
+      "gloss": 0.14, "clarity": 0.0, "metal": 0.0,
+      "stiffness": 0.025, "damping": 0.74, "spread": 0.06, "recover": 0.0068,
+      "dent": 0.34, "grip": 0.85, "maxStretch": 0.14, "bulge": 0.032, "streak": 0.20, "sound": "dough"
     }
   },
   "sounds": {
@@ -62,15 +77,117 @@
       "squish": { "freq": 1900, "sweep": 0.45, "q": 1.2, "decay": 0.16, "gain": 0.40, "thump": 85, "thumpGain": 0.50 },
       "pop": { "freq": 1700, "sweep": 0.35, "decay": 0.022, "gain": 0.45 },
       "grain": { "low": 1800, "high": 5200, "qLow": 5, "qHigh": 11, "decayLow": 0.010, "decayHigh": 0.030, "gain": 1.6, "voices": 12 }
+    },
+    "foam": {
+      "poke": { "freq": 2900, "sweep": 0.58, "q": 1.8, "decay": 0.08, "gain": 0.28, "thump": 105, "thumpGain": 0.40 },
+      "drag": { "low": 1600, "high": 4600, "q": 1.8, "gain": 0.20 },
+      "squish": { "freq": 2200, "sweep": 0.48, "q": 1.4, "decay": 0.26, "gain": 0.40, "thump": 78, "thumpGain": 0.58 },
+      "pop": { "freq": 1380, "sweep": 1.85, "decay": 0.045, "gain": 0.52 },
+      "grain": { "low": 2200, "high": 5200, "qLow": 6, "qHigh": 11, "decayLow": 0.010, "decayHigh": 0.024, "gain": 1.35, "voices": 12 }
+    },
+    "cake": {
+      "poke": { "freq": 420, "sweep": 0.45, "q": 2.0, "decay": 0.12, "gain": 0.45, "thump": 110, "thumpGain": 0.5 },
+      "drag": { "low": 500, "high": 2200, "q": 2.0, "gain": 0.25 },
+      "squish": { "freq": 360, "sweep": 0.35, "q": 1.8, "decay": 0.28, "gain": 0.7, "thump": 90, "thumpGain": 0.6 },
+      "pop": { "freq": 980, "sweep": 1.4, "decay": 0.04, "gain": 0.4 }
+    },
+    "dough": {
+      "poke": { "freq": 320, "sweep": 0.40, "q": 1.8, "decay": 0.14, "gain": 0.45, "thump": 88, "thumpGain": 0.55 },
+      "drag": { "low": 320, "high": 1600, "q": 1.8, "gain": 0.30 },
+      "squish": { "freq": 280, "sweep": 0.32, "q": 1.6, "decay": 0.32, "gain": 0.75, "thump": 76, "thumpGain": 0.65 },
+      "pop": { "freq": 620, "sweep": 0.9, "decay": 0.05, "gain": 0.4 }
     }
   },
   "slimes": [
-    { "id": "bubblegum", "name": "Bubblegum Cloud", "type": "milky", "color": "#ff7ac8", "color2": "#ffd1ec" },
+    { "id": "bubblegum", "name": "Bubblegum Cloud", "type": "milky", "color": "#ff7ac8", "color2": "#ffd1ec",
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/bubblegum-poke-1.m4a", "./sounds/bubblegum-poke-2.m4a"],
+        "squish": ["./sounds/bubblegum-squish-1.m4a", "./sounds/bubblegum-squish-2.m4a"],
+        "drag": "./sounds/bubblegum-drag.m4a",
+        "pop": "./sounds/bubblegum-pop-1.m4a"
+      } },
     { "id": "galaxy", "name": "Galaxy Gloss", "type": "clear", "color": "#4fa8ff", "color2": "#b78cff",
-      "glitter": { "density": 0.35, "color": "#ffffff" } },
-    { "id": "mermaid", "name": "Mermaid Chrome", "type": "metallic", "color": "#2fd6c4", "color2": "#a55cff" },
-    { "id": "lemon", "name": "Lemon Jelly", "type": "jiggly", "color": "#ffe03d", "color2": "#ff9f1c" },
+      "glitter": { "density": 0.35, "color": "#ffffff" },
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/galaxy-poke-1.m4a", "./sounds/galaxy-poke-2.m4a"],
+        "squish": ["./sounds/galaxy-squish-1.m4a", "./sounds/galaxy-squish-2.m4a"],
+        "drag": "./sounds/galaxy-drag.m4a",
+        "pop": ["./sounds/galaxy-pop-1.m4a", "./sounds/galaxy-pop-2.m4a"]
+      } },
+    { "id": "mermaid", "name": "Mermaid Chrome", "type": "metallic", "color": "#2fd6c4", "color2": "#a55cff",
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/mermaid-poke-1.m4a", "./sounds/mermaid-poke-2.m4a"],
+        "squish": ["./sounds/mermaid-squish-1.m4a", "./sounds/mermaid-squish-2.m4a"],
+        "drag": "./sounds/mermaid-drag.m4a",
+        "pop": ["./sounds/mermaid-pop-1.m4a", "./sounds/mermaid-pop-2.m4a"]
+      } },
+    { "id": "lemon", "name": "Lemon Jelly", "type": "jiggly", "color": "#ffe03d", "color2": "#ff9f1c",
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/lemon-poke-1.m4a", "./sounds/lemon-poke-2.m4a", "./sounds/lemon-poke-3.m4a"],
+        "squish": ["./sounds/lemon-squish-1.m4a", "./sounds/lemon-squish-2.m4a"],
+        "drag": "./sounds/lemon-drag.m4a",
+        "pop": ["./sounds/lemon-pop-1.m4a", "./sounds/lemon-pop-2.m4a"]
+      } },
     { "id": "crackle", "name": "Crackle Berry", "type": "crunchy", "color": "#a673f0", "color2": "#ff8fcf",
-      "beads": { "enabled": true, "count": 140, "radius": 0.022, "color": "#ffffff", "color2": "#ffe0f0", "stiffness": 0.85 } }
+      "beads": { "enabled": true, "count": 140, "radius": 0.022, "color": "#ffffff", "color2": "#ffe0f0", "stiffness": 0.85 },
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/crackle-poke-1.m4a", "./sounds/crackle-poke-2.m4a"],
+        "squish": ["./sounds/crackle-squish-1.m4a", "./sounds/crackle-squish-2.m4a"],
+        "drag": "./sounds/crackle-drag.m4a",
+        "pop": ["./sounds/crackle-pop-1.m4a", "./sounds/crackle-pop-2.m4a"],
+        "crunch": ["./sounds/crackle-crunch-1.m4a", "./sounds/crackle-crunch-2.m4a"]
+      } },
+    { "id": "rainbow-foam", "name": "Rainbow Foam", "type": "foam", "color": "#ff62a5", "color2": "#fff05c",
+      "foam": 0.92,
+      "rainbow": ["#ff5d9e", "#ff9b42", "#fff05c", "#4be090", "#9e6df8", "#ff66ae"],
+      "samplesOnly": true,
+      "samples": {
+        "poke": ["./sounds/rainbow-poke-1.m4a", "./sounds/rainbow-poke-2.m4a"],
+        "squish": ["./sounds/rainbow-squish-1.m4a", "./sounds/rainbow-squish-2.m4a"],
+        "drag": "./sounds/rainbow-drag.m4a",
+        "pop": "./sounds/rainbow-pop-1.m4a"
+      } },
+    { "id": "cake", "name": "Strawberry Cake", "type": "cake", "color": "#ff87b2", "color2": "#f7cf92",
+      "cake": {
+        "frosting": "#fff6fa",
+        "frostingShade": "#f2cfe0",
+        "drip": "#ff78ac",
+        "sponge": "#f7cf92",
+        "cream": "#fffaf5",
+        "jam": "#ff5488",
+        "crumb": "#eba958",
+        "blade": "#ffffff",
+        "sprinkles": ["#ff5d9e", "#ffd43b", "#4be090", "#5aaeff", "#a673f0"]
+      },
+      "samplesOnly": true,
+      "samples": {
+        "slice": ["./sounds/cake-slice-1.m4a", "./sounds/cake-slice-2.m4a"],
+        "poke": ["./sounds/cake-poke-1.m4a", "./sounds/cake-poke-2.m4a"],
+        "squish": "./sounds/cake-squish-1.m4a",
+        "drag": "./sounds/cake-drag.m4a",
+        "pop": "./sounds/cake-pop-1.m4a"
+      } },
+    { "id": "playdough", "name": "Playdough Bar", "type": "dough", "color": "#45d0b5", "color2": "#1f9d88",
+      "dough": {
+        "light": "#91eed9",
+        "base": "#45d0b5",
+        "mid": "#2db59c",
+        "shade": "#187a69",
+        "accent": "#ff7aa8"
+      },
+      "samplesOnly": true,
+      "samples": {
+        "scrunch": ["./sounds/dough-scrunch-1.m4a", "./sounds/dough-scrunch-2.m4a"],
+        "stretch": ["./sounds/dough-stretch-1.m4a", "./sounds/dough-stretch-2.m4a"],
+        "poke": "./sounds/dough-poke-1.m4a",
+        "squish": "./sounds/dough-scrunch-1.m4a",
+        "drag": "./sounds/dough-drag.m4a",
+        "pop": "./sounds/dough-pop-1.m4a"
+      } }
   ]
 }

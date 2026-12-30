@@ -21,8 +21,8 @@ uniform sampler2D uGrid;       // r height, g/b offset x/y, a colour mix
 uniform vec2 uRes;
 uniform vec3 uBowl;            // centre x, y and radius in pixels, y down
 uniform float uTime, uGridN;
-uniform float uGloss, uClarity, uMetal, uGlitter;
-uniform vec3 uColor, uColor2, uGlitterColor;
+uniform float uGloss, uClarity, uMetal, uGlitter, uFoam, uRainbowOn;
+uniform vec3 uColor, uColor2, uGlitterColor, uRainbow[6];
 uniform vec3 uBgTop, uBgBottom, uBowlColor, uRimShade, uFloor, uFloorDot, uLight, uShadow;
 uniform vec4 uBubbles[${MAX_BUBBLES}]; // x, y, radius, how far risen
 out vec4 outColor;
@@ -69,6 +69,23 @@ float sparkle(vec2 m, vec3 n, float scale, float px) {
   float flash = 0.5 + 0.5 * sin(b * 40.0 + uTime * (0.6 + c) + dot(n.xy, vec2(b - 0.5, c - 0.5)) * 38.0);
   return dot_ * (0.30 + 1.3 * flash * flash * flash * flash);
 }
+vec3 rainbowBand(float t) {
+  float x = clamp(t, 0.0, 1.0) * 5.0;
+  int i = int(floor(x));
+  float f = smoothstep(0.0, 1.0, fract(x));
+  if (i == 0) return mix(uRainbow[0], uRainbow[1], f);
+  if (i == 1) return mix(uRainbow[1], uRainbow[2], f);
+  if (i == 2) return mix(uRainbow[2], uRainbow[3], f);
+  if (i == 3) return mix(uRainbow[3], uRainbow[4], f);
+  return mix(uRainbow[4], uRainbow[5], f);
+}
+// Packed micro-foam cells that move and stretch with the slime surface.
+vec2 foamCells(vec2 p) {
+  float n1 = noise(p * 62.0), n2 = noise(p * 145.0 + 11.7);
+  vec2 id = floor(p * 115.0), f = fract(p * 115.0) - 0.5;
+  float cell = 1.0 - smoothstep(0.18, 0.52, length(f - (vec2(hash(id), hash(id + 9.3)) - 0.5) * 0.45));
+  return vec2(n1 * 0.45 + n2 * 0.35 + cell * 0.20, cell);
+}
 
 vec3 slime(vec2 q, float r, float px) {
   vec2 uv = q * 0.5 + 0.5;
@@ -83,6 +100,13 @@ vec3 slime(vec2 q, float r, float px) {
   vec2 lp = m * 5.0 + vec2(uTime * 0.05, uTime * 0.035);
   float l0 = noise(lp);
   slope += (vec2(noise(lp + vec2(0.1, 0)), noise(lp + vec2(0, 0.1))) - l0) * 1.6;
+  float foamH = 0.0, foamCell = 0.0;
+  if (uFoam > 0.0) {
+    vec2 fc = foamCells(m);
+    foamH = fc.x; foamCell = fc.y;
+    vec2 fdx = foamCells(m + vec2(0.004, 0.0)) - fc, fdy = foamCells(m + vec2(0.0, 0.004)) - fc;
+    slope += vec2(fdx.x, fdy.x) * (14.0 * uFoam);
+  }
   float edge = smoothstep(0.80, 1.0, r);
   vec3 n = normalize(vec3(-slope + q * 0.42 + q / max(r, 0.01) * edge * edge * 1.5, 1.0));
 
@@ -90,9 +114,21 @@ vec3 slime(vec2 q, float r, float px) {
   float lit = dot(n, light);
   float streak = smoothstep(0.12, 0.88, g.a);
   vec3 base = mix(uColor, uColor2, streak);
+  if (uRainbowOn > 0.5) {
+    float wave = (noise(m * 6.5) - 0.5) * 0.11 + (noise(m * 16.0) - 0.5) * 0.04;
+    float bx = clamp(m.x * 1.06 - 0.03 + wave + (streak - 0.5) * 0.08, 0.0, 1.0);
+    base = rainbowBand(bx);
+  }
   vec3 deep = base * base * mix(vec3(0.75), vec3(0.9), base);   // richer, darker version
   float shade = smoothstep(-0.35, 0.95, lit) + clamp(h, -0.7, 0.4) * 0.45;
   vec3 col = mix(deep, mix(base, uLight, 0.10), clamp(shade, 0.0, 1.0));
+  if (uFoam > 0.0) {
+    // Velvety airy foam: frosted ridges, tiny shaded pores, rich dimples.
+    float dent = clamp(-h * 1.45, 0.0, 1.0);
+    vec3 airy = mix(base * 0.88, mix(base, uLight, 0.34), foamH);
+    col = mix(col, airy, uFoam * 0.72);
+    col *= 1.0 - (0.16 * (1.0 - foamCell) * uFoam) - (0.28 * dent * uFoam);
+  }
 
   // Clear: the bowl floor shows through, bent by the surface and tinted by depth.
   vec3 through = bowlFloor(q * 0.92 - n.xy * 0.30);
@@ -131,10 +167,10 @@ vec3 slime(vec2 q, float r, float px) {
     col = mix(col, mix(col, uLight, 0.28 + 0.45 * rim), body * b.w);
     col = mix(col, uLight, dotLight * b.w);
   }
-  float power = mix(0.50, 0.97, uGloss);
+  float power = mix(0.50, 0.97, uGloss) * (1.0 - 0.65 * uFoam);
   col = mix(col, uLight, clamp(window * power + strip * power * 0.35, 0.0, 1.0));
   float glint = pow(max(dot(n, normalize(light + vec3(0, 0, 1))), 0.0), mix(18.0, 260.0, uGloss));
-  col = mix(col, uLight, glint * mix(0.22, 0.75, uGloss));
+  col = mix(col, uLight, glint * mix(0.22, 0.75, uGloss) * (1.0 - 0.55 * uFoam));
   return col * mix(vec3(1.0), uShadow, 0.45 * smoothstep(0.955, 1.0, r));  // seat in the bowl
 }
 

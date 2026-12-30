@@ -60,9 +60,21 @@ await check('slimes.json: types, colours, sounds and ranges', () => {
     const full = typeOf(s);
     for (const k in TYPE_RANGES) inRange(full[k], TYPE_RANGES[k], `${s.id}.${k}`);
     if (s.glitter) { inRange(s.glitter.density, [0, 1], `${s.id}.glitter`); assert(HEX.test(s.glitter.color), `${s.id}: glitter colour`); }
+    if (full.foam !== undefined) inRange(full.foam, [0, 1], `${s.id}.foam`);
+    if (s.rainbow) {
+      assert(Array.isArray(s.rainbow) && s.rainbow.length === 6 && s.rainbow.every((c) => HEX.test(c)), `${s.id}: rainbow needs 6 hex colours`);
+    }
+    if (s.samples) {
+      for (const [k, v] of Object.entries(s.samples)) {
+        for (const u of Array.isArray(v) ? v : [v]) {
+          assert(typeof u === 'string' && u.startsWith('./sounds/') && existsSync(root + u), `${s.id}: missing sample ${k}=${u}`);
+        }
+      }
+    }
+    assert(s.samplesOnly === true && s.samples?.poke && s.samples?.squish && s.samples?.drag && s.samples?.pop, `${s.id}: needs samplesOnly real audio`);
     if (s.beads) checkBeads(s);
   }
-  assert(data.slimes.length === 5, 'expected five presets');
+  assert(data.slimes.length >= 5, 'expected at least five presets');
   assert(data.slimes.filter((s) => s.beads?.enabled).length === 1, 'expected one crunchy preset');
 });
 
@@ -233,7 +245,7 @@ await check('audio: crunch grains stay in range, cap at 12 voices, stop when mut
     createBiquadFilter: () => { const f = node({ frequency: param(), Q: param() }); made.push(f); return f; },
     createBufferSource: () => node({ start(t, offset, length) { made.at(-1).length = length; } }),
   };
-  const audio = new Audio(data.sounds, true), full = typeOf(crunchy), g = data.sounds[full.sound].grain;
+  const audio = new Audio(data.sounds, true), full = { ...typeOf(crunchy), samplesOnly: false, samples: undefined }, g = data.sounds[full.sound].grain;
   const many = Array.from({ length: 40 }, (_, i) => ({ x: i / 40, y: 0.5, intensity: (i + 1) / 40 }));
   audio.slime = full; audio.preset = data.sounds[full.sound];
   audio.crunch(many); assert(made.length === 0, 'played before unlock');
@@ -246,6 +258,132 @@ await check('audio: crunch grains stay in range, cap at 12 voices, stop when mut
   assert(made.length === 2 && made[1].frequency.value > made[0].frequency.value, 'harder crunches should sound brighter');
   ctx.currentTime = 1.6; made.length = 0; audio.on = false; audio.crunch(many); assert(made.length === 0, 'grains while muted');
   audio.on = true; audio.preset = data.sounds.squelch; audio.crunch(many); assert(made.length === 0, 'grains without a recipe');
+});
+
+await check('foam: emits crunches on poke/drag and stays quiet while idle', () => {
+  const foam = data.slimes.find((s) => s.id === 'rainbow-foam');
+  assert(foam, 'missing rainbow-foam preset');
+  const sim = new Sim(typeOf(foam), rng(5));
+  for (let i = 0; i < 60; i++) sim.step();
+  assert(sim.takeCrunches().length === 0, 'foam crunched while idle');
+  sim.poke(0.5, 0.5, 1);
+  assert(sim.takeCrunches().length >= 2, 'foam poke did not emit crunches');
+  for (let i = 0; i < 10; i++) { sim.drag(0.3 + i * 0.02, 0.5, 0.02, 0); sim.step(); }
+  assert(sim.takeCrunches().length >= 2, 'foam drag did not emit crunches');
+});
+
+await check('audio: bubble pop scales pitch by radius and pans by x', async () => {
+  const { Audio } = await import('../src/audio.js');
+  const made = [];
+  const param = () => ({ value: 0, setValueAtTime(v) { this.value ||= v; }, exponentialRampToValueAtTime(v) { this.to = v; }, setTargetAtTime() {} });
+  const node = (extra) => ({ connect: (n) => n, ...extra });
+  const ctx = {
+    currentTime: 0,
+    createGain: () => node({ gain: param() }),
+    createStereoPanner: () => { const p = node({ pan: param() }); made.push(p); return p; },
+    createOscillator: () => { const o = node({ frequency: param(), start() {}, stop() {} }); made.push(o); return o; },
+  };
+  const audio = new Audio(data.sounds, true);
+  audio.ctx = ctx; audio.out = node();
+  audio.slime = typeOf(data.slimes.find((s) => s.id === 'rainbow-foam'));
+  audio.preset = data.sounds[audio.slime.sound];
+  audio.pop({ x: 0.1, r: 0.036 });
+  audio.pop({ x: 0.9, r: 0.018 });
+  const oscs = made.filter((n) => n.frequency), pans = made.filter((n) => n.pan);
+  assert(oscs.length === 2 && pans.length === 2, 'expected 2 panned pops');
+  assert(oscs[0].frequency.to > oscs[0].frequency.value, 'foam bubble pop should sweep upward');
+  assert(pans[0].pan.value < 0 && pans[1].pan.value > 0, 'pops should pan left/right');
+});
+
+await check('audio: samplesOnly suppresses synth grains, thumps and hiss', async () => {
+  const { Audio } = await import('../src/audio.js');
+  let oscs = 0, grains = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime(v) { this.value = v; } });
+  const node = (extra) => ({ connect: (n) => n, ...extra });
+  const ctx = {
+    currentTime: 0,
+    createGain: () => node({ gain: param() }),
+    createStereoPanner: () => node({ pan: param() }),
+    createBiquadFilter: () => node({ frequency: param(), Q: param() }),
+    createOscillator: () => { oscs++; return node({ frequency: param(), start() {}, stop() {} }); },
+    createBufferSource: () => { grains++; return node({ playbackRate: param(), start() {}, stop() {} }); },
+  };
+  const audio = new Audio(data.sounds, true);
+  audio.ctx = ctx; audio.out = node();
+  audio.hissBand = { frequency: param() }; audio.hissGain = { gain: param() };
+  audio.dragFilter = node({ frequency: param() }); audio.dragLoopGain = { gain: param() };
+  const foam = typeOf(data.slimes.find((s) => s.id === 'rainbow-foam'));
+  audio.slime = foam; audio.preset = data.sounds[foam.sound];
+  for (const v of Object.values(foam.samples))
+    for (const u of Array.isArray(v) ? v : [v]) audio.samples.set(u, { duration: 1 });
+  audio.crunch([{ x: 0.5, y: 0.5, intensity: 1 }]);
+  assert(grains === 0, 'samplesOnly emitted synth grains');
+  audio.poke(1, 0.5); audio.squish(2, 0.5); audio.pop({ x: 0.5, r: 0.025 });
+  assert(oscs === 0, 'samplesOnly emitted synth oscillators');
+  audio.drag(1.5, 0.8);
+  assert(audio.dragLoop && audio.hissGain.gain.value === 0, 'samplesOnly should use dragLoop with muted synth hiss');
+});
+
+await check('audio: crackle plays real crunch samples with cooldown and no synth grains', async () => {
+  const { Audio } = await import('../src/audio.js');
+  let srcs = 0, bands = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = (extra) => ({ connect: (n) => n, ...extra });
+  const ctx = {
+    currentTime: 1,
+    createGain: () => node({ gain: param() }),
+    createStereoPanner: () => node({ pan: param() }),
+    createBiquadFilter: () => { bands++; return node({ frequency: param(), Q: param() }); },
+    createBufferSource: () => { srcs++; return node({ playbackRate: param(), start() {}, stop() {} }); },
+  };
+  const audio = new Audio(data.sounds, true);
+  audio.ctx = ctx; audio.out = node();
+  const berry = typeOf(data.slimes.find((s) => s.id === 'crackle'));
+  audio.slime = berry; audio.preset = data.sounds[berry.sound];
+  for (const u of berry.samples.crunch) audio.samples.set(u, { duration: 0.14 });
+  audio.crunch([{ x: 0.2, y: 0.5, intensity: 0.9 }, { x: 0.8, y: 0.5, intensity: 0.4 }]);
+  audio.crunch([{ x: 0.5, y: 0.5, intensity: 0.8 }]); // within 55ms cooldown
+  assert(srcs === 1 && bands === 0, `expected 1 sample crunch and 0 synth filters, got ${srcs}/${bands}`);
+  ctx.currentTime = 1.1;
+  audio.crunch([{ x: 0.6, y: 0.5, intensity: 0.7 }]);
+  assert(srcs === 2 && bands === 0, `expected 2nd sample crunch after cooldown, got ${srcs}/${bands}`);
+});
+
+await check('cake: slices into solid pieces, moves, merges when moulded, and reforms', async () => {
+  const { CakeSim } = await import('../src/cake.js');
+  const cake = new CakeSim(rng(7));
+  assert(cake.pieces.length === 1 && cake.whole, 'starts whole');
+  const cut = cake.slice(0.1, 0.5, 0.9, 0.5);
+  assert(cut && cut.count === 1 && cake.pieces.length === 2 && !cake.whole, 'horizontal cut should split cake in 2');
+  cake.setMode('move');
+  const first = cake.pieces[0];
+  assert(cake.grab(first.x, first.y), 'should grab top piece');
+  cake.dragPiece(0.05, 0);
+  cake.release();
+  cake.setMode('mould');
+  const a = cake.pieces[0], b = cake.pieces[1];
+  cake.grab(a.x, a.y);
+  const res = cake.dragPiece(b.x - a.x, b.y - a.y);
+  assert(res?.merged && cake.pieces.length === 1, 'mould drag should fuse pieces together');
+  cake.slice(0.5, 0.1, 0.5, 0.9);
+  assert(cake.pieces.length === 2 && cake.mouldAll(), 'mouldAll should start reforming');
+  let reformed = false;
+  for (let i = 0; i < 60 && !reformed; i++) reformed = !!cake.step()?.reformed;
+  assert(reformed && cake.pieces.length === 1 && cake.whole, 'cake should reform whole');
+});
+
+await check('playdough: resists, scrunches with ridges, stretches longer, and rolls back', async () => {
+  const { DoughSim } = await import('../src/dough.js');
+  const d = new DoughSim(rng(11));
+  const w0 = d.nodes[12].w, len0 = d.nodes.at(-1).x - d.nodes[0].x;
+  const sc = d.applyHands([{ x: 0.42, y: 0.5, dx: 0.03, dy: 0 }, { x: 0.58, y: 0.5, dx: -0.03, dy: 0 }]);
+  assert(sc?.kind === 'scrunch' && d.nodes[12].w < w0 && d.nodes[12].ridge > 0, 'pinch should scrunch bar and form ridges');
+  const st = d.applyHands([{ x: 0.35, y: 0.5, dx: -0.06, dy: 0 }, { x: 0.65, y: 0.5, dx: 0.06, dy: 0 }]);
+  assert(st?.kind === 'stretch' && d.nodes.at(-1).x - d.nodes[0].x > len0 && d.tension > 0, 'pull should stretch bar and build tension');
+  d.rollBack();
+  let back = false;
+  for (let i = 0; i < 60 && !back; i++) back = !!d.step()?.reformed;
+  assert(back && Math.abs((d.nodes.at(-1).x - d.nodes[0].x) - len0) < 0.02, 'rollBack should restore bar shape');
 });
 
 const saveMod = await import('../src/save.js').catch(() => ({}));
@@ -309,7 +447,8 @@ await check('sw.js: every listed file exists, every app file is listed', () => {
     assert(f.startsWith('./'), `${f} is not relative`);
     assert(f === './' || existsSync(root + f), `${f} does not exist`);
   }
-  const need = ['index.html', 'manifest.webmanifest', ...walk('src/'), ...walk('data/'), ...walk('icons/')];
+  const sounds = existsSync(root + 'sounds/') ? walk('sounds/').filter((f) => f.endsWith('.m4a')) : [];
+  const need = ['index.html', 'manifest.webmanifest', ...walk('src/'), ...walk('data/'), ...walk('icons/'), ...sounds];
   for (const f of need) assert(list.includes('./' + f), `${f} is not in the cache list`);
 });
 await check('hard rules: paths, no outside URLs, no colours in JS, file size', () => {
@@ -325,9 +464,10 @@ await check('hard rules: paths, no outside URLs, no colours in JS, file size', (
     }
   }
   assert(!/\b(document|window|navigator|AudioContext)\b/.test(read('src/sim.js')), 'sim.js is not pure');
-  const bytes = ['index.html', 'manifest.webmanifest', 'sw.js', ...walk('src/'), ...walk('data/'), ...walk('icons/')]
+  const sounds = existsSync(root + 'sounds/') ? walk('sounds/').filter((f) => f.endsWith('.m4a')) : [];
+  const bytes = ['index.html', 'manifest.webmanifest', 'sw.js', ...walk('src/'), ...walk('data/'), ...walk('icons/'), ...sounds]
     .reduce((t, f) => t + statSync(root + f).size, 0);
-  assert(bytes < 200 * 1024, `app is ${bytes} bytes`);
+  assert(bytes < 500 * 1024, `app is ${bytes} bytes`);
   console.log(`      app size ${(bytes / 1024).toFixed(1)} KB`);
 });
 

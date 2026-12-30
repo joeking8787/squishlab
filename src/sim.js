@@ -30,6 +30,8 @@ export class Sim {
     for (const k of ['h', 'vh', 'ox', 'oy', 'vx', 'vy']) this[k].fill(0);
     this.bubbles = [];
     this.pops = [];
+    this.foamEvents = [];
+    this.foamCool = 0;
     // Resting marble: soft ribbons of the second colour, different every time.
     const a = this.random() * 6.28, b = this.random() * 6.28, turn = this.random() * 6.28;
     const cs = Math.cos(turn), sn = Math.sin(turn);
@@ -46,7 +48,17 @@ export class Sim {
   getBeads() { return this.beads; }
 
   // Crunches since the last call: [{ x, y, intensity 0..1 }].
-  takeCrunches() { return this.beads ? this.beads.takeEvents() : []; }
+  takeCrunches() {
+    if (this.beads) return this.beads.takeEvents();
+    const e = this.foamEvents; this.foamEvents = []; return e;
+  }
+
+  emitFoam(x, y, intensity, count = 1) {
+    if (!this.type.foam || this.beads || intensity < 0.14 || this.foamEvents.length > 24) return;
+    for (let i = 0; i < count; i++) {
+      this.foamEvents.push({ x: clamp(x + (this.random() - 0.5) * 0.12, 0, 1), y: clamp(y + (this.random() - 0.5) * 0.12, 0, 1), intensity: clamp(intensity, 0.1, 1) });
+    }
+  }
 
   // Visit every cell within reach of (x, y); t is squared distance over radius squared.
   around(x, y, radius, fn) {
@@ -69,6 +81,7 @@ export class Sim {
       vy[i] += dy * w * power * 0.35;
     });
     if (this.beads) this.beads.press(x, y, radius, power / this.type.dent);
+    else this.emitFoam(x, y, power / this.type.dent * 0.85, Math.min(4, Math.ceil(power / this.type.dent * 2.5)));
   }
 
   poke(x, y, strength = 1) { this.press(x, y, POKE_R, strength * this.type.dent); }
@@ -107,6 +120,10 @@ export class Sim {
       });
       if (this.beads) this.beads.push(x - dx * back, y - dy * back, mx / parts, my / parts);
     }
+    if (!this.beads && this.type.foam && !this.foamCool) {
+      this.foamCool = 2;
+      this.emitFoam(x, y, clamp(len * 26, 0.15, 0.95), 2);
+    }
   }
 
   bubble(x, y) {
@@ -121,6 +138,7 @@ export class Sim {
   step() {
     const { h, vh, ox, oy, vx, vy, wall } = this;
     const { stiffness, damping, spread, recover, bulge } = this.type;
+    if (this.foamCool > 0) this.foamCool--;
     this.stepBubbles();
     for (let y = 0; y < N; y++) {
       const up = y ? -N : 0, down = y < N - 1 ? N : 0;
