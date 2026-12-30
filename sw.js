@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever any file below changes.
-const VERSION = '10';
+const VERSION = '13';
 const PREFIX = 'squishlab-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -69,6 +69,7 @@ const FILES = [
   './src/main.js',
   './src/sim.js',
   './src/cake.js',
+  './src/split.js',
   './src/poly.js',
   './src/cakerender.js',
   './src/dough.js',

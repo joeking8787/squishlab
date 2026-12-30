@@ -370,6 +370,32 @@ await check('cake: slices into solid pieces, moves, merges when moulded, and ref
   let reformed = false;
   for (let i = 0; i < 60 && !reformed; i++) reformed = !!cake.step()?.reformed;
   assert(reformed && cake.pieces.length === 1 && cake.whole, 'cake should reform whole');
+  // Single swipe cuts multiple pieces at once, and allows tiny slivers (> 18 pieces)
+  cake.slice(0.5, 0.05, 0.5, 0.95);
+  // Partial cut stopping inside the left half (x=0.48) leaves a slit on left ONLY and does not touch right half
+  const slitLeft = cake.slice(0.05, 0.5, 0.48, 0.5);
+  assert(slitLeft?.slits === 1 && slitLeft.count === 0 && cake.pieces.length === 2, `expected partial slit on left half, got ${JSON.stringify(slitLeft)} / ${cake.pieces.length}`);
+  assert(cake.pieces.filter((p) => p.slits.length === 1).length === 1 && cake.pieces.filter((p) => p.slits.length === 0).length === 1, 'slit should be on left half only');
+  // Ghost-cut guard: cut stopping in the seam gap (x=0.50) finishes left half ONLY (3 pieces) and MUST NOT cut right half (>=0.506)
+  const onlyLeft = cake.slice(0.05, 0.5, 0.50, 0.5);
+  assert(onlyLeft?.count === 1 && cake.pieces.length === 3, `expected only left half cut (3 pieces), got ${cake.pieces.length}`);
+  // Real-cake partial-slit wedge cut: edge->center then intersecting edge->center yields quarter wedge + concave 3/4 cake
+  cake.reset();
+  const fullArea = cake.pieces[0].area;
+  const s1 = cake.slice(0.5, 0.05, 0.5, 0.5);
+  assert(s1?.slits === 1 && s1.count === 0 && cake.pieces.length === 1 && cake.pieces[0].slits.length === 1, `first half-cut should leave 1 slit, got ${JSON.stringify(s1)}`);
+  const s2 = cake.slice(0.95, 0.5, 0.5, 0.5);
+  const sumArea = cake.pieces.reduce((t, p) => t + p.area, 0);
+  assert(s2?.count === 1 && cake.pieces.length === 2 && Math.abs(sumArea - fullArea) < 0.002, `intersecting cut should split wedge + 3/4 cake (area ${sumArea.toFixed(4)} vs ${fullArea.toFixed(4)})`);
+  const areas = cake.pieces.map((p) => p.area).sort((u, v) => u - v);
+  assert(areas[0] > fullArea * 0.22 && areas[0] < fullArea * 0.28 && areas[1] > fullArea * 0.72, `expected ~25%/75% split, got ${areas.map((v) => (v / fullArea).toFixed(2))}`);
+  cake.reset();
+  cake.slice(0.5, 0.05, 0.5, 0.95);
+  const cross = cake.slice(0.05, 0.5, 0.95, 0.5);
+  assert(cross?.count === 2 && cake.pieces.length === 4, `one swipe should cut both halves into 4, got ${cake.pieces.length}`);
+  for (let k = 0; k < 5; k++) cake.slice(0.2 + k * 0.14, 0.05, 0.2 + k * 0.14, 0.95);
+  for (let k = 0; k < 3; k++) cake.slice(0.05, 0.25 + k * 0.2, 0.95, 0.25 + k * 0.2);
+  assert(cake.pieces.length > 18 && cake.pieces.some((p) => p.area < 0.008), `expected >18 pieces including tiny slivers, got ${cake.pieces.length}`);
 });
 
 await check('playdough: resists, scrunches with ridges, stretches longer, and rolls back', async () => {

@@ -46,16 +46,27 @@ export function convexHull(pts) {
   return lo.concat(hi);
 }
 
-export function pointInPoly(x, y, pts, pad = 0) {
-  let minD = Infinity, inside = true;
+export function signedArea(pts) {
+  let s = 0;
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length];
-    const ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey) || 1;
-    const d = ((x - a[0]) * (-ey) + (y - a[1]) * ex) / len;
-    if (d < 0) inside = false;
-    minD = Math.min(minD, d);
+    s += a[0] * b[1] - b[0] * a[1];
   }
-  return inside || minD > -pad;
+  return s * 0.5;
+}
+
+export function pointInPoly(x, y, pts, pad = 0) {
+  let inside = false, minD = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if (((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)) inside = !inside;
+    if (pad > 0) {
+      const ex = xj - xi, ey = yj - yi, l2 = ex * ex + ey * ey || 1;
+      const t = Math.max(0, Math.min(1, ((x - xi) * ex + (y - yi) * ey) / l2));
+      minD = Math.min(minD, Math.hypot(x - (xi + ex * t), y - (yi + ey * t)));
+    }
+  }
+  return inside || (pad > 0 && minD <= pad);
 }
 
 export function ensureCCW(pts) {

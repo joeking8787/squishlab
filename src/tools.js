@@ -18,7 +18,7 @@ export function bindCake({ canvas, tools, sim, renderer, audio, onCut }) {
     const p = toNorm(e, renderer.box), dx = p.x - drag.x, dy = p.y - drag.y;
     drag.x = p.x; drag.y = p.y; lastX = p.x;
     if (sim.mode === 'cut') {
-      if (Math.hypot(p.x - drag.startX, p.y - drag.startY) > 0.04) drag.moved = true;
+      if (Math.hypot(p.x - drag.startX, p.y - drag.startY) > 0.018) drag.moved = true;
       sim.cutGuide = { x1: drag.startX, y1: drag.startY, x2: p.x, y2: p.y }; sim.addTrail(p.x, p.y);
     } else {
       const res = sim.dragPiece(dx, dy);
@@ -30,7 +30,7 @@ export function bindCake({ canvas, tools, sim, renderer, audio, onCut }) {
     if (!drag || drag.id !== e.pointerId) return;
     if (sim.mode === 'cut') {
       const res = drag.moved ? sim.slice(drag.startX, drag.startY, drag.x, drag.y) : null;
-      if (res) { audio.slice(res.x, res.intensity); onCut(); }
+      if (res) { audio.slice(res.x, res.intensity); if (res.count) onCut(); }
       else if (sim.poke(drag.x, drag.y, 1)) audio.poke(1, drag.x);
       sim.cutGuide = null;
     } else sim.release();
